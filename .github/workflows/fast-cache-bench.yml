@@ -1,0 +1,90 @@
+name: fast-cache bench
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Check out the target
+        uses: actions/checkout@v4
+        with:
+          repository: apache/superset
+          ref: 3af0bc30779ab7a0dc65ffbb89e6e75f3919cc81
+          path: target
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Warm the npm caches
+        working-directory: target/superset-frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Measure actions/cache save
+        run: echo "START_NS=$(date +%s%N)" >> "$GITHUB_ENV"
+
+      - name: actions/cache save
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.npm
+            target/superset-frontend/node_modules
+          key: fc-bench-upstream-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Record actions/cache save
+        run: echo "actions_cache_save_ms=$(( ($(date +%s%N) - START_NS) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Measure fast-cache save
+        run: echo "START_NS=$(date +%s%N)" >> "$GITHUB_ENV"
+
+      - name: fast-cache save
+        uses: yoshi-taka/fast-cache-action/save@main
+        with:
+          path: |
+            ~/.npm
+            target/superset-frontend/node_modules
+          key: fc-bench-fast-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Record fast-cache save
+        run: echo "fast_cache_save_ms=$(( ($(date +%s%N) - START_NS) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wipe the caches
+        run: rm -rf ~/.npm target/superset-frontend/node_modules
+
+      - name: Measure actions/cache restore
+        run: echo "START_NS=$(date +%s%N)" >> "$GITHUB_ENV"
+
+      - name: actions/cache restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.npm
+            target/superset-frontend/node_modules
+          key: fc-bench-upstream-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Record actions/cache restore
+        run: echo "actions_cache_restore_ms=$(( ($(date +%s%N) - START_NS) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wipe the caches again
+        run: rm -rf ~/.npm target/superset-frontend/node_modules
+
+      - name: Measure fast-cache restore
+        run: echo "START_NS=$(date +%s%N)" >> "$GITHUB_ENV"
+
+      - name: fast-cache restore
+        uses: yoshi-taka/fast-cache-action/restore@main
+        with:
+          path: |
+            ~/.npm
+            target/superset-frontend/node_modules
+          key: fc-bench-fast-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Record fast-cache restore
+        run: echo "fast_cache_restore_ms=$(( ($(date +%s%N) - START_NS) / 1000000 ))" >> "$GITHUB_STEP_SUMMARY"
